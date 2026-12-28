@@ -9,12 +9,12 @@ train:
   run_name: slm_v2_post_train
   num_epochs: 3
   batch_size: 16
-  peak_lr: 0.00005
+  peak_lr: 0.0001
   seed: 1738
   validate_freq: 100
-  validate_tokens: 500_000
-  test_tokens: 500_000
+  validate_tokens: -1
+  test_tokens: -1
   warmup: 0.05
-  decay: 0.30
-  final_lr_proportion: 0.0
-  grad_acc_batches: 10
+  decay: 0.90
+  final_lr_proportion: 0.1
+  grad_acc_batches: 2

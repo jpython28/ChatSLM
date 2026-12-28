@@ -4,6 +4,6 @@ __pycache__/
 wandb/
 models/
 *.pt
-data/
 tokenizers/
 checkpoints/
+data/openwebtext/

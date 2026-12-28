@@ -91,3 +91,32 @@ Completion:
   - Given this information, it is no surprise that SLM V2 reflects these tendencies in its output.
 
 ## Post Training: Supervised Fine Tuning
+ - ### Datasets
+  - I decided to combine [databricks-dolly-15k](https://huggingface.co/datasets/databricks/databricks-dolly-15k), [everyday-conversations-llama3.1-2k](https://huggingface.co/datasets/HuggingFaceTB/everyday-conversations-llama3.1-2k), and [oasst1](https://huggingface.co/datasets/OpenAssistant/oasst1) into a dataset, giving me ~16k conversations.
+  - All conversations that exceeded the context length were dropped.
+  - #### Dolly:
+    - Dolly-15k is an open source dataset of 15k single prompt-response chats, created by databricks employees. The prompt categories in the dataset are:
+      - open qa
+      - general qa
+      - classification
+      - brainstorming
+      - creative writing
+      - information extraction (excluded)
+      - summarization (excluded)
+      - closed qa (excluded)
+    - information extraction, summarization, and closed qa were excluded because they requred context to be provided to the model.
+  - #### Everyday-Conversations:
+    - everyday-conversations is an open source dataset of 2.2k multi-turn conversations on simple topics. All of the conversations start with very similar "Hi AI" and "Hello! Hoew can I help you?: messages. I had ChatGPT generate 50 new user greetings and 50 new model responses in order to prevent the model overfitting on these introductions. All of the data is synthesized by Llama-3.1-70B-Instruct. 
+  - #### OAsst1
+    - OAsst1 is another open source dataset, created by OpenAssistant. It consists of over 10k message trees in 35 different languages.
+    - All of the conversations were human-generated and human-reviewed.
+    - I chose to only take one path down each message tree, selecting the highest ranked message at every split.
+    - All non-English messages were excluded.
+  - #### Training:
+    - LR: 0.0001, decayed over last 90%
+    - Gradient accumulation: 2 minibatches
+    - Minibatch size: 16
+    - Epochs: 3
+    - Tokens from user messages and padding were excluded from loss calculations
+  - #### Results:
+    - Model finished training with a train perplexity of ~8.5 and validation perplexioty of ~7.1.

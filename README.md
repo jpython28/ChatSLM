@@ -34,6 +34,7 @@ The goal of ChatSLM is to design, train, and fine tune an SLM that is capable of
    - Full configuration at [configs/slm_v1.yaml](https://github.com/jpython28/LLM/blob/main/configs/slm_v1.yaml)
  - ### Result
    - The resulting model was able to reproduce (mostly) grammatically correct wikipedia articles, but due to the short context window and small model, its generation was almost completely hallucinated.
+   - The model tended towards talking about highways, which makes sense because Wikitext-103 includes a lot of highway-related articles.
  - ### Changes
    - I realized that the majority of the model's parameters were in the embedding/unembedding matrix, even though weight tying was implemented. This was because the size of the matrix scales linearly with the vocabulary size, and the GPT2 tokenizer has a vocabulary size of ~50k tokens, which is relatively large compared to the rest of the model. I fixed this by training my own Byte Pair Encoder with a vocab size of ~16k.
    - This decreased the model's size significantly, allowing me to increase the model's depth from 6 layers to 12. I chose to make the model deeper instead of wider because I already had an embedding dimension of 512, and 8 heads, making the per-head embedding dimension 64, which is already sufficient for my small model.
@@ -116,7 +117,41 @@ Completion:
     - LR: 0.0001, decayed over last 90%
     - Gradient accumulation: 2 minibatches
     - Minibatch size: 16
-    - Epochs: 3
     - Tokens from user messages and padding were excluded from loss calculations
-  - #### Results:
-    - Model finished training with a train perplexity of ~8.5 and validation perplexioty of ~7.1.
+    - Evaluated using only a validation split, test was omitted to maximize training data.
+    - Tested training for 1 epoch, 2 epochs, 3 epochs, and 5 epochs and compared perplexity and generation quality.
+    - Generation quality was tested with the question "What is the capital of France?"
+    - Full configurations at:
+      - [configs/slm_v2_post_train_1_epoch.yaml](https://github.com/jpython28/LLM/blob/main/configs/slm_v2_post_train_1_epoch.yaml)
+      - [configs/slm_v2_post_train_2_epoch.yaml](https://github.com/jpython28/LLM/blob/main/configs/slm_v2_post_train_2_epoch.yaml)
+      - [configs/slm_v2_post_train_3_epoch.yaml](https://github.com/jpython28/LLM/blob/main/configs/slm_v2_post_train_3_epoch.yaml)
+      - [configs/slm_v2_post_train_5_epoch.yaml](https://github.com/jpython28/LLM/blob/main/configs/slm_v2_post_train_5_epoch.yaml)
+### Results:
+  - ##### 1 Epoch Run
+    - Final perplexity: train - 12.47, validation - 12.76
+    - What is the capital of France?
+      - "The capital of France is Paris. It is located on the west bank of the French coast."
+      - This is not completely true, Paris does not lie on the west bank of the French coast.
+  - ##### 2 Epoch Run
+    - Final perplexity: train - 9.92, validation - 12.36
+    - What is the capital of France?
+      - "The capital of France is Paris. It is located in the French Alps and is a member of the European Union."
+      - This is not completely true, Paris is not located in the French Alps, although France is a member of the European Union.
+  - ##### 3 Epoch Run
+    - Final perplexity: train - 8.76, validation - 12.49
+    - What is the capital of France?
+      - "The capital of France is Paris, with a population of over 4 million people"
+      - This is not completely true, the population of Paris is only ~2 million people
+  - ##### 5 Epoch Run
+    - Final perplexity: train - 6.63, validation - 13.48
+    - What is the capital of France?
+      - "The capital of France is Paris."
+      - This is correct.
+## Conclusion
+Through the development of ChatSLM, I was able to:
+ - Implement a Transformer architecture like those found in modern Large Language Models
+ - Pre-train a very small model on Wikitext-103
+ - Pre-train a deeper, but still very small model on OpenWebText
+ - Post-train the OpenWebText model for chat on a combination of Dolly-15k, Everyday-Conversations, and OAsst1
+Important observations:
+ - In both V1 and V2 of ChatSLM pretraining, the model's generation tendencies were greatly influenced by their training data: V1 was obsessed with highways, and V2 only wanted to talk about politics, often from a conservative view. This is an important issue not only for small models like ChatSLM, but for all language models. For example, if the next ChatGPT model was trained on text with racist information, it could end up reflecting that in its responses.

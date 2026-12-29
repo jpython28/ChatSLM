@@ -12,6 +12,7 @@ from torch import nn
 from torch.utils.data import DataLoader
 
 import wandb
+from chat_utils import format_chat, generate_response
 from data import (
     ChatCompilationDataset,
     DollyChatDataset,
@@ -20,6 +21,7 @@ from data import (
     OpenWebText,
 )
 from model import SmallLanguageModel
+from tokenizers import Tokenizer
 from utils import ModelCheckpoint, format_number, make_lr_scheduler, model_summary
 
 
@@ -44,7 +46,7 @@ def evaluate(
             with torch.amp.autocast(
                 device_type=device, dtype=autocast_dtype, enabled=use_amp
             ):
-                preds = model(x)
+                preds = model(x, force_flash_alert=True)
                 loss = loss_fn(preds.permute(0, 2, 1), y)
             total_loss += loss
             total_batches += 1
@@ -69,6 +71,7 @@ if bool(args.config) and bool(args.checkpoint):
     using_checkpoint = False
     post_training = True
     checkpoint = ModelCheckpoint.from_file(args.checkpoint)
+    checkpoint.wandb_id = str(uuid.uuid4())
     with open(args.config, "r") as f:
         config = yaml.safe_load(f)
 elif args.config:
@@ -142,7 +145,6 @@ print(
     "\n".join([torch.cuda.get_device_name(i) for i in range(torch.cuda.device_count())])
 )
 
-
 model = SmallLanguageModel(
     context_length=context_length,
     vocab_size=vocab_size,
@@ -197,12 +199,6 @@ edc_validation_data = EverydayConversationsChatDataset(
     run_name=run_name,
     tokenizer_path=tokenizer_path,
 )
-edc_test_data = EverydayConversationsChatDataset(
-    split="test",
-    context_length=context_length,
-    run_name=run_name,
-    tokenizer_path=tokenizer_path,
-)
 oasst_train_data = OAsstChatDataset(
     split="train",
     context_length=context_length,
@@ -215,12 +211,6 @@ oasst_validation_data = OAsstChatDataset(
     run_name=run_name,
     tokenizer_path=tokenizer_path,
 )
-oasst_test_data = OAsstChatDataset(
-    split="test",
-    context_length=context_length,
-    run_name=run_name,
-    tokenizer_path=tokenizer_path,
-)
 train_data = ChatCompilationDataset(
     dolly_train_data,
     edc_train_data,
@@ -229,12 +219,7 @@ train_data = ChatCompilationDataset(
 validation_data = ChatCompilationDataset(
     dolly_validation_data,
     edc_validation_data,
-    oasst_train_data,
-)
-test_data = ChatCompilationDataset(
-    dolly_train_data,
-    edc_validation_data,
-    oasst_train_data,
+    oasst_validation_data,
 )
 
 if total_tokens:
@@ -272,12 +257,7 @@ validation_loader = DataLoader(
     shuffle=False,
     drop_last=True,
 )
-test_loader = DataLoader(
-    dataset=test_data,
-    batch_size=batch_size,
-    shuffle=False,
-    drop_last=True,
-)
+test_loader = None
 
 loss_fn = nn.CrossEntropyLoss(ignore_index=-1)
 
@@ -353,7 +333,7 @@ while True:
         with torch.amp.autocast(
             device_type=device, dtype=autocast_dtype, enabled=use_amp
         ):
-            preds = model(x)
+            preds = model(x, force_flash_alert=True)
             loss = loss_fn(preds.permute(0, 2, 1), y) / float(grad_acc_batches)
         grad_batches_accumulated += 1
         if use_amp and not use_bf16:
@@ -439,6 +419,53 @@ while True:
             checkpoint.model_path = f"models/{run_name}_model.pt"
             checkpoint.optim_path = f"models/{run_name}_optim.pt"
             checkpoint.save(f"checkpoints/{run_name}_model.json")
+            if post_training:
+                tokenizer = Tokenizer.from_file(tokenizer_path)
+                chat = []
+                response = {
+                    "role": "assistant",
+                    "content": [
+                        {
+                            "text": generate_response(
+                                model,
+                                tokenizer,
+                                "Hello!",
+                                chat,
+                                0.7,
+                                128,
+                                0.9,
+                                1.0,
+                            )
+                        }
+                    ],
+                }
+                chat.append({"role": "user", "content": [{"text": "Hello!"}]})
+                chat.append(response)
+                response = {
+                    "role": "assistant",
+                    "content": [
+                        {
+                            "text": generate_response(
+                                model,
+                                tokenizer,
+                                "What is the capital of France?",
+                                chat,
+                                0.7,
+                                128,
+                                0.9,
+                                1.0,
+                            )
+                        }
+                    ],
+                }
+                chat.append(
+                    {
+                        "role": "user",
+                        "content": [{"text": "What is the capital of France?"}],
+                    }
+                )
+                chat.append(response)
+                print(format_chat(chat))
         if total_tokens and checkpoint.tokens_seen >= total_tokens:
             break
     checkpoint.current_epoch += 1
@@ -455,27 +482,30 @@ while True:
             shuffle=False,
             sampler=full_permutation,
         )
+if test_loader:
+    model.load_state_dict(
+        torch.load(f"models/{run_name}_best_model.pt", map_location=device)
+    )
+    test_loss = evaluate(
+        model=model,
+        dataloader=test_loader,
+        loss_fn=loss_fn,
+        device=device,
+        num_tokens=test_tokens,
+        autocast_dtype=autocast_dtype,
+        use_amp=use_amp,
+    )
+    test_ppl = math.exp(test_loss)
 
-model.load_state_dict(
-    torch.load(f"models/{run_name}_best_model.pt", map_location=device)
-)
-test_loss = evaluate(
-    model=model,
-    dataloader=test_loader,
-    loss_fn=loss_fn,
-    device=device,
-    num_tokens=test_tokens,
-    autocast_dtype=autocast_dtype,
-    use_amp=use_amp,
-)
-test_ppl = math.exp(test_loss)
+    print(
+        f"|{'TEST':^10}|{'':^20}|{'':^10}|{round(test_loss, 5):^10}|{round(test_ppl, 5):^20}|{'':^15}|"
+    )
+else:
+    test_loss = None
+    test_ppl = None
 
 run.summary["test/loss"] = test_loss
 run.summary["test/perplexity"] = test_ppl
-
-print(
-    f"|{'TEST':^10}|{'':^20}|{'':^10}|{round(test_loss, 5):^10}|{round(test_ppl, 5):^20}|{'':^15}|"
-)
 
 artifact = wandb.Artifact(
     name=f"{run_name}-model",

@@ -1,17 +1,20 @@
-import torch
 import math
+
+import torch
 from torch import nn
 from torch.nn.parameter import Parameter
 
+
 class SmallLanguageModel(nn.Module):
-    def __init__(self,
-                 context_length: int,
-                 vocab_size: int,
-                 n: int=6,
-                 d_model: int=512,
-                 d_ff: int=2048,
-                 h: int=8,
-                 ):
+    def __init__(
+        self,
+        context_length: int,
+        vocab_size: int,
+        n: int = 6,
+        d_model: int = 512,
+        d_ff: int = 2048,
+        h: int = 8,
+    ):
         super().__init__()
 
         self.context_length = context_length
@@ -20,63 +23,71 @@ class SmallLanguageModel(nn.Module):
         self.d_model = d_model
         self.d_ff = d_ff
         self.h = h
-        self.d_k = self.d_v = d_model//h
+        self.d_k = self.d_v = d_model // h
 
-        assert self.d_model%h==0, "d_model must be divisible by h (number of heads)"
-        
+        assert self.d_model % h == 0, "d_model must be divisible by h (number of heads)"
+
         # Uses same sinusoidal (not learned) positional encodings as the paper Attention is All You Need:
         # PE(pos, 2i) = sin(pos/10000^(2i/dmodel))
         # PE(pos, 2i+1) = cos(pos/10000^(2i/dmodel))
         even_indices = torch.arange(0, self.d_model, 2, dtype=torch.float32)
-        self.register_buffer("positional_encodings", torch.zeros(self.context_length, self.d_model))
+        self.register_buffer(
+            "positional_encodings", torch.zeros(self.context_length, self.d_model)
+        )
         for pos in range(self.context_length):
-            self.positional_encodings[pos, ::2] = torch.sin(pos / 10_000 ** (even_indices / self.d_model))
-            self.positional_encodings[pos, 1::2] = torch.cos(pos / 10_000 ** (even_indices / self.d_model))
+            self.positional_encodings[pos, ::2] = torch.sin(
+                pos / 10_000 ** (even_indices / self.d_model)
+            )
+            self.positional_encodings[pos, 1::2] = torch.cos(
+                pos / 10_000 ** (even_indices / self.d_model)
+            )
 
         self.embedding = nn.Embedding(self.vocab_size, self.d_model)
         self.embedding.weight = nn.init.normal_(
-            tensor = self.embedding.weight,
-            mean=0.0,
-            std=0.02
+            tensor=self.embedding.weight, mean=0.0, std=0.02
         )
-        
+
         self.w_qkv = Parameter(
             data=nn.init.normal_(
-                tensor=torch.empty(self.n, self.d_model, 3*self.h*self.d_k),
+                tensor=torch.empty(self.n, self.d_model, 3 * self.h * self.d_k),
                 mean=0.0,
-                std=0.02
+                std=0.02,
             )
         )
-        self.w_o =  Parameter(
+        self.w_o = Parameter(
             data=nn.init.normal_(
                 tensor=torch.empty(self.n, self.d_model, self.d_model),
                 mean=0.0,
-                std=0.02/math.sqrt(2.0*self.n)
+                std=0.02 / math.sqrt(2.0 * self.n),
             )
         )
-        self.ff_1 =  Parameter(
+        self.ff_1 = Parameter(
             data=nn.init.normal_(
-                tensor=torch.empty(self.n, self.d_model, self.d_ff),
-                mean=0.0,
-                std=0.02
+                tensor=torch.empty(self.n, self.d_model, self.d_ff), mean=0.0, std=0.02
             )
         )
-        self.ff_2 =  Parameter(
+        self.ff_2 = Parameter(
             data=nn.init.normal_(
                 tensor=torch.empty(self.n, self.d_ff, self.d_model),
                 mean=0.0,
-                std=0.02/math.sqrt(2.0*self.n)
+                std=0.02 / math.sqrt(2.0 * self.n),
             )
         )
-        self.b_1 =  Parameter(torch.zeros((self.n, self.d_ff), requires_grad=True))
-        self.b_2 =  Parameter(torch.zeros((self.n, self.d_model), requires_grad=True))
-        self.layernorm_1 = nn.ModuleList([nn.LayerNorm(self.d_model) for _ in range(self.n)])
-        self.layernorm_2 = nn.ModuleList([nn.LayerNorm(self.d_model) for _ in range(self.n)])
+        self.b_1 = Parameter(torch.zeros((self.n, self.d_ff), requires_grad=True))
+        self.b_2 = Parameter(torch.zeros((self.n, self.d_model), requires_grad=True))
+        self.layernorm_1 = nn.ModuleList(
+            [nn.LayerNorm(self.d_model) for _ in range(self.n)]
+        )
+        self.layernorm_2 = nn.ModuleList(
+            [nn.LayerNorm(self.d_model) for _ in range(self.n)]
+        )
         self.final_norm = nn.LayerNorm(self.d_model)
 
-        self.trainable_params = sum(p.numel() for p in self.parameters() if p.requires_grad)
-    
-    def forward(self, input_tokens: torch.Tensor):
+        self.trainable_params = sum(
+            p.numel() for p in self.parameters() if p.requires_grad
+        )
+
+    def forward(self, input_tokens: torch.Tensor, force_flash_alert: bool = False):
         tokens = input_tokens
 
         assert tokens.dim() <= 2, "input_tokens should be shape (batch, seq) or (seq,)"
@@ -84,30 +95,40 @@ class SmallLanguageModel(nn.Module):
         # Add batch dimension if input is unbatched
         if tokens.dim() == 1:
             tokens = tokens.unsqueeze(0)
-        
-        tokens = tokens[:, -self.context_length:]
+
+        tokens = tokens[:, -self.context_length :]
 
         batch_size = tokens.shape[0]
         seq_len = tokens.shape[-1]
 
-        hidden_state = self.embedding(tokens)*math.sqrt(self.d_model)
+        hidden_state = self.embedding(tokens) * math.sqrt(self.d_model)
         assert hidden_state.shape == (batch_size, seq_len, self.d_model)
 
         hidden_state = torch.add(hidden_state, self.positional_encodings[:seq_len])
 
         for layer_idx in range(self.n):
             assert hidden_state.shape == (batch_size, seq_len, self.d_model)
-            
-            qkv = self.layernorm_1[layer_idx](hidden_state) @ self.w_qkv[layer_idx, :, :]
-            assert qkv.shape == (batch_size, seq_len, 3*self.d_model)
+
+            qkv = (
+                self.layernorm_1[layer_idx](hidden_state) @ self.w_qkv[layer_idx, :, :]
+            )
+            assert qkv.shape == (batch_size, seq_len, 3 * self.d_model)
             q, k, v = torch.split(qkv, self.d_model, dim=-1)
-            q, k, v = q.view(batch_size, seq_len, self.h, self.d_k).transpose(-2, -3), k.view(batch_size, seq_len, self.h, self.d_k).transpose(-2, -3), v.view(batch_size, seq_len, self.h, self.d_k).transpose(-2, -3)
-            assert q.shape == (batch_size, self.h, seq_len, self.d_k) and k.shape == (batch_size, self.h, seq_len, self.d_k) and v.shape == (batch_size, self.h, seq_len, self.d_k)
-            
+            q, k, v = (
+                q.view(batch_size, seq_len, self.h, self.d_k).transpose(-2, -3),
+                k.view(batch_size, seq_len, self.h, self.d_k).transpose(-2, -3),
+                v.view(batch_size, seq_len, self.h, self.d_k).transpose(-2, -3),
+            )
+            assert (
+                q.shape == (batch_size, self.h, seq_len, self.d_k)
+                and k.shape == (batch_size, self.h, seq_len, self.d_k)
+                and v.shape == (batch_size, self.h, seq_len, self.d_k)
+            )
+
             # Use causal mask to prevent later tokens from attending to ealier ones
             # Mask set to -inf because when passed through softmax -inf becomes 0
             # Divide q @ k.T by sqrt(d_k) to prevent very large dot products
-            #attn_out = nn.functional.softmax(((q @ k.transpose(-1, -2))/math.sqrt(self.d_k)).masked_fill(self.attn_mask[:, :, :seq_len, :seq_len], -torch.inf), dim=-1) @ v
+            # attn_out = nn.functional.softmax(((q @ k.transpose(-1, -2))/math.sqrt(self.d_k)).masked_fill(self.attn_mask[:, :, :seq_len, :seq_len], -torch.inf), dim=-1) @ v
             try:
                 with nn.attention.sdpa_kernel(nn.attention.SDPBackend.FLASH_ATTENTION):
                     attn_out = nn.functional.scaled_dot_product_attention(
@@ -118,26 +139,72 @@ class SmallLanguageModel(nn.Module):
                         is_causal=True,
                     )
             except RuntimeError:
-                print("ERROR: Flash Attention could not be forced.")
-                attn_out = nn.functional.scaled_dot_product_attention(
-                    query=q,
-                    key=k,
-                    value=v,
-                    dropout_p=0.0,
-                    is_causal=True,
-                )
+                if force_flash_alert:
+                    print(
+                        "ERROR: Flash Attention could not be forced, trying CuDNN Attention"
+                    )
+                try:
+                    with nn.attention.sdpa_kernel(
+                        nn.attention.SDPBackend.CUDNN_ATTENTION
+                    ):
+                        attn_out = nn.functional.scaled_dot_product_attention(
+                            query=q,
+                            key=k,
+                            value=v,
+                            dropout_p=0.0,
+                            is_causal=True,
+                        )
+                except RuntimeError:
+                    if force_flash_alert:
+                        print(
+                            "ERROR: CuDNN Attention could not be forced, trying Efficient Attention"
+                        )
+                    try:
+                        with nn.attention.sdpa_kernel(
+                            nn.attention.SDPBackend.EFFICIENT_ATTENTION
+                        ):
+                            attn_out = nn.functional.scaled_dot_product_attention(
+                                query=q,
+                                key=k,
+                                value=v,
+                                dropout_p=0.0,
+                                is_causal=True,
+                            )
+                    except RuntimeError:
+                        if force_flash_alert:
+                            print(
+                                "ERROR: Efficient Attention could not be forced, using Math"
+                            )
+                        with nn.attention.sdpa_kernel(nn.attention.SDPBackend.MATH):
+                            attn_out = nn.functional.scaled_dot_product_attention(
+                                query=q,
+                                key=k,
+                                value=v,
+                                dropout_p=0.0,
+                                is_causal=True,
+                            )
             assert attn_out.shape == (batch_size, self.h, seq_len, self.d_v)
-            
+
             attn_out = attn_out.transpose(-2, -3).reshape(batch_size, seq_len, -1)
-            assert attn_out.shape == (batch_size, seq_len, self.d_v*self.h)
+            assert attn_out.shape == (batch_size, seq_len, self.d_v * self.h)
 
-            hidden_state = hidden_state + attn_out @ self.w_o[layer_idx, :, :].unsqueeze(0)
+            hidden_state = hidden_state + attn_out @ self.w_o[
+                layer_idx, :, :
+            ].unsqueeze(0)
             assert hidden_state.shape == (batch_size, seq_len, self.d_model)
 
-            attn_out = torch.nn.functional.relu(self.layernorm_2[layer_idx](hidden_state) @ self.ff_1[layer_idx, :].unsqueeze(0) + self.b_1[layer_idx, :])
+            attn_out = torch.nn.functional.relu(
+                self.layernorm_2[layer_idx](hidden_state)
+                @ self.ff_1[layer_idx, :].unsqueeze(0)
+                + self.b_1[layer_idx, :]
+            )
 
-            hidden_state = hidden_state + attn_out @ self.ff_2[layer_idx, :].unsqueeze(0) + self.b_2[layer_idx, :]
+            hidden_state = (
+                hidden_state
+                + attn_out @ self.ff_2[layer_idx, :].unsqueeze(0)
+                + self.b_2[layer_idx, :]
+            )
             assert hidden_state.shape == (batch_size, seq_len, self.d_model)
-        
+
         # Use the same weights as embedding matrix for unembedding to reduce parameter count and improve performance
         return self.final_norm(hidden_state) @ self.embedding.weight.T.unsqueeze(0)

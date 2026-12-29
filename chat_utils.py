@@ -1,0 +1,99 @@
+import torch
+
+from tokenizers import Tokenizer
+
+
+def list_find(l: list, sub_l: list):
+    for i in range(len(l) - (len(sub_l) - 1)):
+        if l[i : i + len(sub_l)] == sub_l:
+            return i
+    return -1
+
+
+def generate(
+    model: torch.nn.Module,
+    tokenizer: Tokenizer,
+    prompt: str,
+    temperature: float,
+    max_tokens: int,
+    top_p: float,
+    n_gram: int,
+):
+    tokens = tokenizer.encode(prompt).ids
+    new_tokens = []
+    prev_device = model.b_1.device
+    model.to("cpu")
+    while len(new_tokens) < int(max_tokens):
+        logits = model(torch.tensor(tokens, dtype=torch.int).to("cpu"))[0, -1, :]
+        if len(new_tokens) > n_gram - 2 and n_gram > 0:
+            n_gram_idx = list_find(new_tokens[:-n_gram], new_tokens[-(n_gram - 1) :])
+            if n_gram_idx != -1:
+                logits[new_tokens[n_gram_idx + n_gram - 1]] = -float("inf")
+
+        probs = torch.softmax(logits / float(temperature), dim=-1)
+        sorted_probs, sorted_idxs = torch.sort(probs, descending=True)
+        p_cumulative = torch.cumsum(sorted_probs, dim=0)
+        cutoff = 0
+        while p_cumulative[cutoff] < top_p:
+            cutoff += 1
+        p_probs, p_idxs = sorted_probs[: cutoff + 1], sorted_idxs[: cutoff + 1]
+        p_probs = p_probs / p_probs.sum()
+        token = p_idxs[torch.multinomial(p_probs, 1)[0]].item()
+        if tokenizer.decode([token], skip_special_tokens=False) in [
+            "<|end|>",
+            "<|endoftext|>",
+        ]:
+            break
+        tokens.append(token)
+        new_tokens.append(token)
+    model.to(prev_device)
+    return tokenizer.decode(new_tokens, skip_special_tokens=False)
+
+
+def generate_response(
+    model: torch.nn.Module,
+    tokenizer: Tokenizer,
+    message: str,
+    history: list[dict],
+    temperature: float,
+    max_tokens: int,
+    top_p: int,
+    n_gram: int,
+):
+    input_text = chat_dict_to_str(history, message)
+    with torch.inference_mode():
+        return generate(
+            model,
+            tokenizer,
+            input_text,
+            temperature,
+            max_tokens,
+            top_p,
+            n_gram,
+        ).strip()
+
+
+def format_chat(chat: list[dict]):
+    output = ""
+    for message in chat:
+        output += f"{message['role']}: {message['content'][0]['text']}\n"
+    return output
+
+
+def chat_dict_to_str(
+    chat_dict: list[dict],
+    new_message: str,
+    user_token="<|user|>",
+    assistant_token="<|assistant|>",
+    end_token="<|end|>",
+):
+    chat_text = ""
+    for message in chat_dict:
+        if message["role"] == "user":
+            chat_text += user_token + message["content"][0]["text"] + end_token
+        elif message["role"] == "assistant":
+            chat_text += assistant_token + message["content"][0]["text"] + end_token
+        else:
+            raise ValueError
+    chat_text += user_token + new_message + end_token + "<|assistant|>"
+    return chat_text

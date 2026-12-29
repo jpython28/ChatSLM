@@ -1,0 +1,20 @@
+model:
+  context_length: 1024
+  vocab_size: 16387
+  num_layers: 12
+  d_model: 512
+  d_feedforward: 2048
+  num_heads: 8
+train:
+  run_name: slm_v2_post_train_1_epoch
+  num_epochs: 1
+  batch_size: 16
+  peak_lr: 0.0001
+  seed: 1738
+  validate_freq: 100
+  validate_tokens: -1
+  test_tokens: -1
+  warmup: 0.05
+  decay: 0.90
+  final_lr_proportion: 0.1
+  grad_acc_batches: 2

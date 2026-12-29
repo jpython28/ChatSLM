@@ -6,7 +6,7 @@ model:
   d_feedforward: 2048
   num_heads: 8
 train:
-  run_name: slm_v2_post_train
+  run_name: slm_v2_post_train_3_epoch
   num_epochs: 3
   batch_size: 16
   peak_lr: 0.0001

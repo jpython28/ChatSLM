@@ -62,7 +62,7 @@ chat_interface = gr.ChatInterface(
         gr.Slider(minimum=0.1, maximum=1.0, value=0.7, step=0.01, label="temperature"),
         gr.Slider(minimum=1, maximum=2048, value=256, step=1, label="max_tokens"),
         gr.Slider(minimum=0.1, maximum=1.0, value=0.9, step=0.01, label="top_p"),
-        gr.Slider(minimum=0, maximum=10, value=3, step=1, label="n_gram"),
+        gr.Slider(minimum=0, maximum=10, value=4, step=1, label="n_gram"),
     ],
 )
 chat_interface.launch()

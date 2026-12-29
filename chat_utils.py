@@ -4,10 +4,11 @@ from tokenizers import Tokenizer
 
 
 def list_find(l: list, sub_l: list):
+    matches = []
     for i in range(len(l) - (len(sub_l) - 1)):
         if l[i : i + len(sub_l)] == sub_l:
-            return i
-    return -1
+            matches.append(i)
+    return matches
 
 
 def generate(
@@ -26,8 +27,8 @@ def generate(
     while len(new_tokens) < int(max_tokens):
         logits = model(torch.tensor(tokens, dtype=torch.int).to("cpu"))[0, -1, :]
         if len(new_tokens) > n_gram - 2 and n_gram > 0:
-            n_gram_idx = list_find(new_tokens[:-n_gram], new_tokens[-(n_gram - 1) :])
-            if n_gram_idx != -1:
+            n_gram_idxs = list_find(new_tokens[:-1], new_tokens[-(n_gram - 1) :])
+            for n_gram_idx in n_gram_idxs:
                 logits[new_tokens[n_gram_idx + n_gram - 1]] = -float("inf")
 
         probs = torch.softmax(logits / float(temperature), dim=-1)

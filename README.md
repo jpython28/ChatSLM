@@ -3,7 +3,7 @@ A Small Language Model (SLM) is essentially the architecture of a Large Language
 Try it out at [https://huggingface.co/spaces/jschaller28/ChatSLM-demo](https://huggingface.co/spaces/jschaller28/ChatSLM-demo)
 To test it yourself, run:  
 `git clone https://github.com/jpython28/LLM`  
-then start inference with:  
+then start inference with (as an administrator):  
 Windows: `.\chat.ps1`  
 Linux: `./chat.sh`  
 

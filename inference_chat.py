@@ -5,10 +5,10 @@ import gradio as gr
 import torch
 import yaml
 
-from chat_utils import generate_response
+from chatslm.chat_utils import generate_response
 from chatslm.model import SmallLanguageModel
+from chatslm.utils import model_summary
 from tokenizers import Tokenizer
-from utils import model_summary
 
 parser = argparse.ArgumentParser()
 parser.add_argument("-c", "--config", required=True)

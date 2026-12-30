@@ -4,8 +4,8 @@ import torch
 import yaml
 from huggingface_hub import hf_hub_download
 
-from chat_utils import generate_response
-from model import SmallLanguageModel
+from chatslm.chat_utils import generate_response
+from chatslm.model import SmallLanguageModel
 from tokenizers import Tokenizer
 
 model_path = hf_hub_download("jschaller28/ChatSLM", "model.pt")

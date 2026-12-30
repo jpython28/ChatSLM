@@ -1,10 +1,12 @@
-import torch
-import os
 import argparse
+import os
+
+import torch
 import yaml
-from model import SmallLanguageModel
+
+from chatslm.model import SmallLanguageModel
+from chatslm.utils import model_summary
 from tokenizers import Tokenizer
-from utils import model_summary
 
 parser = argparse.ArgumentParser()
 parser.add_argument("-c", "--config", required=True)
@@ -31,15 +33,16 @@ num_heads = config["model"]["num_heads"]
 
 tokenizer = Tokenizer.from_file(args.tokenizer)
 
-device = "cpu"#"cuda" if torch.cuda.is_available() else "cpu"
+device = "cpu"  # "cuda" if torch.cuda.is_available() else "cpu"
 
-model = SmallLanguageModel(context_length=context_length,
-                vocab_size=vocab_size,
-                n=num_layers,
-                d_model=d_model,
-                d_ff=d_feedforward,
-                h=num_heads,
-                )
+model = SmallLanguageModel(
+    context_length=context_length,
+    vocab_size=vocab_size,
+    n=num_layers,
+    d_model=d_model,
+    d_ff=d_feedforward,
+    h=num_heads,
+)
 
 with open(args.model, "rb") as f:
     state_dict = torch.load(f, map_location=device)
@@ -54,8 +57,8 @@ print(model_summary(model))
 while len(tokens) < int(args.tokens):
     logits = model(torch.tensor(tokens, dtype=torch.int).to(device))[0, -1, :]
     for idx in tokens:
-        logits[idx] = logits[idx]*1.0
-    probs = torch.softmax(logits/float(args.temp), dim=-1)
+        logits[idx] = logits[idx] * 1.0
+    probs = torch.softmax(logits / float(args.temp), dim=-1)
     top_k, top_k_idxs = probs.topk(int(args.topk))
     token = top_k_idxs[torch.multinomial(top_k, 1)[0]]
     if tokenizer.decode([token], skip_special_tokens=False) == "<|endoftext|>":

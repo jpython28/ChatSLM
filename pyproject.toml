@@ -1,0 +1,21 @@
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "chatslm"
+version = "0.1.0"
+description = "A small language model trained from scratch and fine-tuned for chat"
+requires-python = ">=3.12"
+dependencies = [
+    "tokenizers==0.23.3",
+    "pyyaml",
+    "safetensors",
+]
+
+[project.optional-dependencies]
+train = ["wandb==0.31.3", "datasets", "tqdm"]
+eval = ["transformers"]
+
+[tool.setuptools]
+packages = ["chatslm"]

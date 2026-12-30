@@ -6,7 +6,7 @@ import torch
 import yaml
 from torch import nn
 
-from model import SmallLanguageModel
+from chatslm.model import SmallLanguageModel
 from tokenizers import Tokenizer
 
 

@@ -12,17 +12,22 @@ from torch import nn
 from torch.utils.data import DataLoader
 
 import wandb
-from chat_utils import format_chat, generate_response
-from data import (
+from chatslm.chat_utils import format_chat, generate_response
+from chatslm.data import (
     ChatCompilationDataset,
     DollyChatDataset,
     EverydayConversationsChatDataset,
     OAsstChatDataset,
     OpenWebText,
 )
-from model import SmallLanguageModel
+from chatslm.model import SmallLanguageModel
+from chatslm.utils import (
+    ModelCheckpoint,
+    format_number,
+    make_lr_scheduler,
+    model_summary,
+)
 from tokenizers import Tokenizer
-from utils import ModelCheckpoint, format_number, make_lr_scheduler, model_summary
 
 
 def evaluate(

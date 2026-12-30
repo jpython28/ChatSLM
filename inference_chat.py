@@ -6,7 +6,7 @@ import torch
 import yaml
 
 from chat_utils import generate_response
-from model import SmallLanguageModel
+from chatslm.model import SmallLanguageModel
 from tokenizers import Tokenizer
 from utils import model_summary
 

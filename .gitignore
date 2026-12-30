@@ -7,3 +7,4 @@ models/*
 checkpoints/
 data/openwebtext/
 !models/model.pt
+!models/base_model.pt

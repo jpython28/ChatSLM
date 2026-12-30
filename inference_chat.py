@@ -21,7 +21,6 @@ assert os.path.exists(args.config), f"Config path {args.config} does not exist."
 with open(args.config, "r") as f:
     config = yaml.safe_load(f)
 
-run_name = config["train"]["run_name"]
 context_length = config["model"]["context_length"]
 vocab_size = config["model"]["vocab_size"]
 num_layers = config["model"]["num_layers"]

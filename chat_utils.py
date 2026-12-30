@@ -19,13 +19,14 @@ def generate(
     max_tokens: int,
     top_p: float,
     n_gram: int,
+    device="cpu",
 ):
     tokens = tokenizer.encode(prompt).ids
     new_tokens = []
     prev_device = model.b_1.device
-    model.to("cpu")
+    model.to(device)
     while len(new_tokens) < int(max_tokens):
-        logits = model(torch.tensor(tokens, dtype=torch.int).to("cpu"))[0, -1, :]
+        logits = model(torch.tensor(tokens, dtype=torch.int).to(device))[0, -1, :]
         if len(new_tokens) > n_gram - 2 and n_gram > 0:
             n_gram_idxs = list_find(new_tokens[:-1], new_tokens[-(n_gram - 1) :])
             for n_gram_idx in n_gram_idxs:
@@ -60,6 +61,7 @@ def generate_response(
     max_tokens: int,
     top_p: int,
     n_gram: int,
+    device="cpu",
 ):
     input_text = chat_dict_to_str(history, message)
     with torch.inference_mode():
@@ -71,6 +73,7 @@ def generate_response(
             max_tokens,
             top_p,
             n_gram,
+            device,
         ).strip()
 
 

@@ -1,0 +1,1 @@
+python inference_chat.py -t tokenizers/tokenizer.json -c configs/chat_config.yaml -m models/model.pt

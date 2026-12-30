@@ -1,5 +1,12 @@
 # ChatSLM
-A Small Language Model (SLM) is essentially the architecture of a Large Language Model (LLM) like those behind ChatGPT and Claude, scaled down to a size suitable for experimentation on a local PC.
+A Small Language Model (SLM) is essentially the architecture of a Large Language Model (LLM) like those behind ChatGPT and Claude, scaled down to a size suitable for experimentation on a local PC.  
+Try it out at [https://huggingface.co/spaces/jschaller28/ChatSLM-demo](https://huggingface.co/spaces/jschaller28/ChatSLM-demo)
+To test it yourself, run:  
+`git clone https://github.com/jpython28/LLM`  
+then start inference with:  
+Windows: `.\chat.ps1`  
+Linux: `./chat.sh`  
+
 ## Goal
 The goal of ChatSLM is to design, train, and fine tune an SLM that is capable of basic conversation, entirely on a personal computer with a consumer GPU.
 ## Original Plan
@@ -147,6 +154,12 @@ Completion:
     - What is the capital of France?
       - "The capital of France is Paris."
       - This is correct.
+  - As demonstrated by the train and validation perplexity graphs, the model began to overfit to the limited training data when it was trained for 3 oor more epochs.
+  - After analyzing output quality and consistency, the 2 epoch run was selected for the final model.
+
+<img src="images\sft_train_ppl.png" width="500">
+<img src="images\sft_validation_ppl.png" width="500">
+
 ## Conclusion
 Through the development of ChatSLM, I was able to:
  - Implement a Transformer architecture like those found in modern Large Language Models

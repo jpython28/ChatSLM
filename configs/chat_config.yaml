@@ -1,0 +1,7 @@
+model:
+  context_length: 1024
+  vocab_size: 16387
+  num_layers: 12
+  d_model: 512
+  d_feedforward: 2048
+  num_heads: 8

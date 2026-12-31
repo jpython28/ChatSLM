@@ -2,7 +2,8 @@
 A Small Language Model (SLM) is essentially the architecture of a Large Language Model (LLM) like those behind ChatGPT and Claude, scaled down to a size suitable for experimentation on a local PC.  
 Try it out at [https://huggingface.co/spaces/jschaller28/ChatSLM-demo](https://huggingface.co/spaces/jschaller28/ChatSLM-demo)
 To test it yourself, run:  
-`git clone https://github.com/jpython28/LLM`  
+`git clone https://github.com/jpython28/ChatSLM`  
+`cd ChatSLM`  
 then start inference with (as an administrator):  
 Windows: `.\chat.ps1`  
 Linux: `./chat.sh`  
@@ -38,7 +39,7 @@ The goal of ChatSLM is to design, train, and fine tune an SLM that is capable of
  - ### First Configuration: SLM V1
    - Used the GPT2 tokenizer
    - Trained for ~150k steps
-   - Full configuration at [configs/slm_v1.yaml](https://github.com/jpython28/LLM/blob/main/configs/slm_v1.yaml)
+   - Full configuration at [configs/slm_v1.yaml](https://github.com/jpython28/ChatSLM/blob/main/configs/slm_v1.yaml)
  - ### Result
    - The resulting model was able to reproduce (mostly) grammatically correct wikipedia articles, but due to the short context window and small model, its generation was almost completely hallucinated.
    - The model tended towards talking about highways, which makes sense because Wikitext-103 includes a lot of highway-related articles.
@@ -60,7 +61,7 @@ The goal of ChatSLM is to design, train, and fine tune an SLM that is capable of
   - Tokenizer: BPE tokenizer trained on train split of dataset
   - Duration: 5B tokens seen
   - Dataset: OpenWebText
-  - Full configuration at [configs/slm_v2.yaml](https://github.com/jpython28/LLM/blob/main/configs/slm_v2.yaml)
+  - Full configuration at [configs/slm_v2.yaml](https://github.com/jpython28/ChatSLM/blob/main/configs/slm_v2.yaml)
 - ### Results:
   - The 5B token run took 1d 4h 45m.
   - SLM V2 reached a test perplexity of 21.827.
@@ -129,10 +130,10 @@ Completion:
     - Tested training for 1 epoch, 2 epochs, 3 epochs, and 5 epochs and compared perplexity and generation quality.
     - Generation quality was tested with the question "What is the capital of France?"
     - Full configurations at:
-      - [configs/slm_v2_post_train_1_epoch.yaml](https://github.com/jpython28/LLM/blob/main/configs/slm_v2_post_train_1_epoch.yaml)
-      - [configs/slm_v2_post_train_2_epoch.yaml](https://github.com/jpython28/LLM/blob/main/configs/slm_v2_post_train_2_epoch.yaml)
-      - [configs/slm_v2_post_train_3_epoch.yaml](https://github.com/jpython28/LLM/blob/main/configs/slm_v2_post_train_3_epoch.yaml)
-      - [configs/slm_v2_post_train_5_epoch.yaml](https://github.com/jpython28/LLM/blob/main/configs/slm_v2_post_train_5_epoch.yaml)
+      - [configs/slm_v2_post_train_1_epoch.yaml](https://github.com/jpython28/ChatSLM/blob/main/configs/slm_v2_post_train_1_epoch.yaml)
+      - [configs/slm_v2_post_train_2_epoch.yaml](https://github.com/jpython28/ChatSLM/blob/main/configs/slm_v2_post_train_2_epoch.yaml)
+      - [configs/slm_v2_post_train_3_epoch.yaml](https://github.com/jpython28/ChatSLM/blob/main/configs/slm_v2_post_train_3_epoch.yaml)
+      - [configs/slm_v2_post_train_5_epoch.yaml](https://github.com/jpython28/ChatSLM/blob/main/configs/slm_v2_post_train_5_epoch.yaml)
 ### Results:
   - ##### 1 Epoch Run
     - Final perplexity: train - 12.47, validation - 12.76

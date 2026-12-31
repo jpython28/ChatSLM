@@ -6,5 +6,8 @@ models/*
 *.pt
 checkpoints/
 data/openwebtext/
+chatslm.egg-info/
+result.txt
 !models/model.pt
 !models/base_model.pt
+eval/document_slices.json

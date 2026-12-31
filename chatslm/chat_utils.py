@@ -20,13 +20,21 @@ def generate(
     top_p: float,
     n_gram: int,
     device="cpu",
+    end_on_eot=True,
 ):
     tokens = tokenizer.encode(prompt).ids
     new_tokens = []
     prev_device = model.b_1.device
     model.to(device)
     while len(new_tokens) < int(max_tokens):
-        logits = model(torch.tensor(tokens, dtype=torch.int).to(device))[0, -1, :]
+        with torch.amp.autocast(
+            device_type=device,
+            dtype=torch.bfloat16
+            if torch.cuda.is_available() and torch.cuda.is_bf16_supported()
+            else torch.float16,
+            enabled=device == "cuda",
+        ):
+            logits = model(torch.tensor(tokens, dtype=torch.int).to(device))[0, -1, :]
         if len(new_tokens) > n_gram - 2 and n_gram > 0:
             n_gram_idxs = list_find(new_tokens[:-1], new_tokens[-(n_gram - 1) :])
             for n_gram_idx in n_gram_idxs:
@@ -41,7 +49,7 @@ def generate(
         p_probs, p_idxs = sorted_probs[: cutoff + 1], sorted_idxs[: cutoff + 1]
         p_probs = p_probs / p_probs.sum()
         token = p_idxs[torch.multinomial(p_probs, 1)[0]].item()
-        if tokenizer.decode([token], skip_special_tokens=False) in [
+        if end_on_eot and tokenizer.decode([token], skip_special_tokens=False) in [
             "<|end|>",
             "<|endoftext|>",
         ]:

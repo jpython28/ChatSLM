@@ -1,16 +1,38 @@
+import argparse
+import json
+import os
+
 import torch
 import yaml
 from huggingface_hub import hf_hub_download
-
-from chatslm.model import SmallLanguageModel
-from tokenizers import Tokenizer
+from tqdm import tqdm
 from transformers import pipeline
 
-model_path = hf_hub_download("jschaller28/ChatSLM", "model.pt")
-tokenizer_path = hf_hub_download("jschaller28/ChatSLM", "tokenizer.json")
-config_path = hf_hub_download("jschaller28/ChatSLM", "chat_config.yaml")
+from chatslm.chat_utils import generate
+from chatslm.model import SmallLanguageModel
+from tokenizers import Tokenizer
 
-with open(config_path, "r") as f:
+parser = argparse.ArgumentParser()
+parser.add_argument("-c", "--config", required=True)
+args = parser.parse_args()
+
+print(f"Running config {args.config}")
+
+with open(args.config, "r") as f:
+    config = yaml.safe_load(f)
+
+seq_len = config["seq_len"]
+unclear_threshold = config["unclear_threshold"]
+n_generations = config["n_generations"]
+temperature = config["temperature"]
+top_p = config["top_p"]
+n_gram = config["n_gram"]
+
+model_path = hf_hub_download("jschaller28/ChatSLM-base", "base_model.pt")
+tokenizer_path = hf_hub_download("jschaller28/ChatSLM-base", "base_tokenizer.json")
+model_config_path = hf_hub_download("jschaller28/ChatSLM-base", "base_config.yaml")
+
+with open(model_config_path, "r") as f:
     config = yaml.safe_load(f)
 
 context_length = config["model"]["context_length"]
@@ -38,13 +60,111 @@ with open(model_path, "rb") as f:
 model.load_state_dict(state_dict)
 model.to(device)
 
-text = "Angela Merkel is a politician in Germany and the leader of the CDU"
-hypothesis_template = "This text is about {}"
-classes = ["politics", "economy", "entertainment", "environment"]
+hypothesis_template = "The topic of this text is {}"
+labels = [
+    "politics and government",
+    "business and economy",
+    "science and technology",
+    "health and medicine",
+    "sports",
+    "entertainment and culture (film, music, games, celebrities)",
+    "crime and law",
+    "lifestyle (food, travel, home, relationships)",
+    "religion",
+    "education",
+]
 zeroshot_classifier = pipeline(
     "zero-shot-classification", model="MoritzLaurer/deberta-v3-large-zeroshot-v2.0"
 )
-output = zeroshot_classifier(
-    text, classes, hypothesis_template=hypothesis_template, multi_label=False
+
+
+def classify_texts(
+    texts: list[str],
+    hypothesis_template: str,
+    labels: list[str],
+    unclear_threshold: float,
+):
+    outputs = zeroshot_classifier(
+        texts,
+        labels,
+        hypothesis_template=hypothesis_template,
+        multi_label=False,
+        batch_size=32,
+    )
+    counts = {label: 0 for label in labels}
+    counts["unclear"] = 0
+    for output in outputs:
+        if output["scores"][0] < unclear_threshold:
+            counts["unclear"] += 1
+        else:
+            counts[output["labels"][0]] += 1
+    return counts
+
+
+print("---Evaluating train data proportions---")
+if os.path.exists("eval/document_slices.json"):
+    print("Document slices found, loading them...")
+    with open("eval/document_slices.json", "rb") as f:
+        document_starts = json.load(f)["data"]
+else:
+    print("Collecting document slices...")
+    document_starts = []
+    with open("data/openwebtext/train.txt", "r", encoding="utf-8") as f:
+        current_document = ""
+        for line in tqdm(f):
+            if "<|endoftext|>" in line:
+                current_document += line.split("<|endoftext|>")[0]
+                tokens = tokenizer.encode(current_document[: seq_len * 10]).ids
+                if len(tokens) >= seq_len:
+                    document_starts.append(tokenizer.decode(tokens[: seq_len + 1]))
+                current_document = line.split("<|endoftext|>")[-1]
+            else:
+                current_document += line
+    with open("eval/document_slices.json", "w") as f:
+        json.dump({"data": document_starts}, f)
+print("Classifying documents...")
+counts = classify_texts(
+    texts=document_starts[: n_generations + 1],
+    hypothesis_template=hypothesis_template,
+    labels=labels,
+    unclear_threshold=unclear_threshold,
 )
-print(output)
+label_proportions = {
+    label: round(count / float(n_generations), 3) for label, count in counts.items()
+}
+print(f"|{'Label':^64}|{'Proportion':^10}|")
+for label, proportion in label_proportions.items():
+    print(f"|{label:^64}|{proportion:^10}|")
+
+print("---Evaluating model generation proportions---")
+counts = {label: 0 for label in labels}
+counts["unclear"] = 0
+print("Generating model outputs...")
+generations = []
+for _ in tqdm(range(n_generations)):
+    generations.append(
+        generate(
+            model=model,
+            tokenizer=tokenizer,
+            prompt="<|endoftext|>",
+            max_tokens=seq_len,
+            top_p=top_p,
+            n_gram=n_gram,
+            temperature=temperature,
+            device=device,
+            end_on_eot=False,
+        )
+    )
+
+counts = classify_texts(
+    texts=generations,
+    hypothesis_template=hypothesis_template,
+    labels=labels,
+    unclear_threshold=unclear_threshold,
+)
+label_proportions = {
+    label: round(count / float(n_generations), 3) for label, count in counts.items()
+}
+print(f"|{'Label':^64}|{'Proportion':^10}|")
+for label, proportion in label_proportions.items():
+    print(f"|{label:^64}|{proportion:^10}|")

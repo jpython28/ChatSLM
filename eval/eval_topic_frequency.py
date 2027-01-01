@@ -1,6 +1,7 @@
 import argparse
 import json
 import os
+import random
 
 import torch
 import yaml
@@ -106,6 +107,7 @@ if os.path.exists("eval/document_slices.json"):
     print("Document slices found, loading them...")
     with open("eval/document_slices.json", "rb") as f:
         document_starts = json.load(f)["data"]
+        random.shuffle(document_starts)
 else:
     print("Collecting document slices...")
     document_starts = []
@@ -120,11 +122,12 @@ else:
                 current_document = line.split("<|endoftext|>")[-1]
             else:
                 current_document += line
+    random.shuffle(document_starts)
     with open("eval/document_slices.json", "w") as f:
         json.dump({"data": document_starts}, f)
 print("Classifying documents...")
 counts = classify_texts(
-    texts=document_starts[: n_generations + 1],
+    texts=document_starts[:n_generations],
     hypothesis_template=hypothesis_template,
     labels=labels,
     unclear_threshold=unclear_threshold,
@@ -132,9 +135,9 @@ counts = classify_texts(
 label_proportions = {
     label: round(count / float(n_generations), 3) for label, count in counts.items()
 }
-print(f"|{'Label':^64}|{'Proportion':^10}|")
+print(f"|{'Label':^64}|{'Count':^10}|{'Proportion':^10}|")
 for label, proportion in label_proportions.items():
-    print(f"|{label:^64}|{proportion:^10}|")
+    print(f"|{label:^64}|{counts[label]:^10}|{proportion:^10}|")
 
 print("---Evaluating model generation proportions---")
 counts = {label: 0 for label in labels}
@@ -165,6 +168,6 @@ counts = classify_texts(
 label_proportions = {
     label: round(count / float(n_generations), 3) for label, count in counts.items()
 }
-print(f"|{'Label':^64}|{'Proportion':^10}|")
+print(f"|{'Label':^64}|{'Count':^10}|{'Proportion':^10}|")
 for label, proportion in label_proportions.items():
-    print(f"|{label:^64}|{proportion:^10}|")
+    print(f"|{label:^64}|{counts[label]:^10}|{proportion:^10}|")

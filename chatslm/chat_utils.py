@@ -11,6 +11,7 @@ def list_find(l: list, sub_l: list):
     return matches
 
 
+@torch.inference_mode()
 def generate(
     model: torch.nn.Module,
     tokenizer: Tokenizer,
@@ -26,6 +27,7 @@ def generate(
     new_tokens = []
     prev_device = model.b_1.device
     model.to(device)
+
     while len(new_tokens) < int(max_tokens):
         with torch.amp.autocast(
             device_type=device,
@@ -35,6 +37,7 @@ def generate(
             enabled=device == "cuda",
         ):
             logits = model(torch.tensor(tokens, dtype=torch.int).to(device))[0, -1, :]
+
         if len(new_tokens) > n_gram - 2 and n_gram > 0:
             n_gram_idxs = list_find(new_tokens[:-1], new_tokens[-(n_gram - 1) :])
             for n_gram_idx in n_gram_idxs:
@@ -42,20 +45,24 @@ def generate(
 
         probs = torch.softmax(logits / float(temperature), dim=-1)
         sorted_probs, sorted_idxs = torch.sort(probs, descending=True)
-        p_cumulative = torch.cumsum(sorted_probs, dim=0)
-        cutoff = 0
-        while p_cumulative[cutoff] < top_p:
-            cutoff += 1
-        p_probs, p_idxs = sorted_probs[: cutoff + 1], sorted_idxs[: cutoff + 1]
+        p_cumulative = torch.cumsum(sorted_probs, dim=-1)
+
+        # Vectorized top-p filtering
+        remove = (p_cumulative - sorted_probs) >= top_p
+        p_probs = sorted_probs.masked_fill(remove, 0.0)
         p_probs = p_probs / p_probs.sum()
-        token = p_idxs[torch.multinomial(p_probs, 1)[0]].item()
+
+        token = sorted_idxs[torch.multinomial(p_probs, 1)[0]].item()
+
         if end_on_eot and tokenizer.decode([token], skip_special_tokens=False) in [
             "<|end|>",
             "<|endoftext|>",
         ]:
             break
+
         tokens.append(token)
         new_tokens.append(token)
+
     model.to(prev_device)
     return tokenizer.decode(new_tokens, skip_special_tokens=False)
 

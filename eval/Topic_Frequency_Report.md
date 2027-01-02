@@ -85,5 +85,11 @@ Below is the effective number of topics of the topic distrubution for each combi
 
 <img src="images/eff_topics.png" width="300">
 
-As shown in the table, the model's topic distribution is narrower with lower top-p and temperature.
+As shown in the table, the model's topic distribution is narrower with lower top-p and temperature. This makes sense because decreasing the top-p cuts out less probable tokens, and decreasing the temperature also favors more likely tokens. This effect is displayed when comparing how the frequency of the 4 most common topics (politics and government, science and technology, sports, entertainment and culture) change compared to the corpus when top-p and temperature are changed:
 
+<img src="images/politics_government.png" width="300">
+<img src="images/science_technology.png" width="300">
+<img src="images/sports.png" width="300">
+<img src="images/entertainment_culture.png" width="300">
+
+When temperature and top-p were decreased, the frequency of politics and government, the most common topic, increased. the frequency of both sports and science and technology, decreased. 

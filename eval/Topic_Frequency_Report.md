@@ -53,7 +53,8 @@ To find the topic frequency of the training documents, the first 256 tokens of a
 | Unclear | 205 | 0.205 |
 
 
-Then, for every combination of three temperatures (0.5, 0.7, 1.0) and two top-p (0.085, 1.0), 1,000 sequences of 256 tokens were generated, prompted by an end of text token, and classified. The total variation distance describes the share of text that would have to change for the model's ditribution to match the corpus's. Total variation distance is calculated with the following formula:
+Then, for every combination of three temperatures (0.5, 0.7, 1.0) and two top-p (0.085, 1.0), 1,000 sequences of 256 tokens were generated, prompted by an end of text token, and classified. Lower top-p were not included because the model's generation became too close to deterministic, in some cases generating the same sequence 1000 times.
+The total variation distance describes the share of text that would have to change for the model's ditribution to match the corpus's. Total variation distance is calculated with the following formula:
 $$
 \delta(P, Q) = \frac{1}{2} \sum_{x \in \mathcal{X}} \left| P(x) - Q(x) \right|
 $$
@@ -61,7 +62,22 @@ where $\mathcal{X}$ is the set of topic labels, $P(x)$ is the proportion of
 model generations assigned topic $x$, and $Q(x)$ is the corresponding
 proportion in the OpenWebText sample. $\delta(P, Q)$ ranges from $0$
 (identical distributions) to $1$ (no overlap).  
-The total variation distance for each combination of temperature and top P are shown below:
+The total variation distance for each combination of temperature and top-p are shown below:
 
 <img src="images/variation_dist.png" width="300">
+
+The model's topic distribution drifted farther from the corpus's when temperature and top-p were decreased. 
+The entropy of a topic distribution describes spread out the distribution is. The equation for Shannon entropy is shown below.
+$$
+H = -\sum_{x \in \mathcal{X}} p(x) \log_2 p(x)
+$$
+The effective number of topics describes how many equally distributed topics would give the same entropy:  
+$$
+N_{\text{eff}} = 2^{H}
+$$
+Below is the effective number of topics of the topic distrubution for each combination of temperature and top-p.
+
+<img src="images/eff_topics.png" width="300">
+
+As shown in the table, the model's topic distribution is narrower with lower top-p and temperature.
 
